@@ -1,0 +1,624 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#000000" />
+  <title>Nobu Super Wordbook (Share)</title>
+  <style>
+    :root {
+      --bg: #000000;
+      --surface: #0d0f12;
+      --surface-2: #151920;
+      --border: #262c36;
+      --text: #f3f5f8;
+      --muted: #9aa4b2;
+      --accent: #38bdf8;
+      --accent-2: #34d399;
+      --warn: #fbbf24;
+      --danger: #f87171;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Hiragino Sans", "Noto Sans JP", sans-serif;
+      min-height: 100dvh;
+    }
+    .app {
+      max-width: 920px;
+      margin: 0 auto;
+      padding: 16px 14px 96px;
+    }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--border);
+    }
+    h1 {
+      margin: 0;
+      font-size: 1.15rem;
+      letter-spacing: 0.02em;
+    }
+    .sub {
+      color: var(--muted);
+      font-size: 0.8rem;
+    }
+    .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    button, select, textarea, input {
+      background: var(--surface-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 9px 12px;
+      font-size: 0.92rem;
+    }
+    button {
+      cursor: pointer;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    button.primary { background: var(--accent); color: #001018; border-color: transparent; }
+    button.danger { border-color: rgba(248, 113, 113, 0.5); color: #fecaca; }
+    button:active { transform: scale(0.98); }
+
+    .tabs {
+      position: fixed;
+      left: 0; right: 0; bottom: 0;
+      background: rgba(0, 0, 0, 0.95);
+      backdrop-filter: blur(10px);
+      border-top: 1px solid var(--border);
+      display: grid;
+      grid-template-columns: repeat(6, 1fr);
+      z-index: 20;
+    }
+    .tabs button {
+      background: transparent;
+      border: none;
+      border-radius: 0;
+      padding: 10px 4px 14px;
+      font-size: 0.78rem;
+      color: var(--muted);
+    }
+    .tabs button.active {
+      color: var(--accent);
+      box-shadow: inset 0 2px 0 var(--accent);
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 16px;
+      margin-top: 14px;
+    }
+    .word-en { font-size: 1.9rem; font-weight: 800; margin: 6px 0; }
+    .word-ja { font-size: 1.25rem; color: var(--accent-2); margin: 4px 0 10px; }
+    .example { color: var(--muted); font-size: 0.92rem; line-height: 1.6; }
+
+    textarea {
+      width: 100%;
+      min-height: 160px;
+      line-height: 1.55;
+      resize: vertical;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 12px;
+      font-size: 0.88rem;
+    }
+    th, td {
+      border-bottom: 1px solid var(--border);
+      padding: 9px 8px;
+      text-align: left;
+      vertical-align: top;
+    }
+    th { color: var(--muted); font-weight: 600; }
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 0.75rem;
+      white-space: nowrap;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+    }
+    .badge.ok { color: var(--accent-2); border-color: rgba(52, 211, 153, 0.4); }
+    .badge.fix { color: var(--warn); border-color: rgba(251, 191, 36, 0.4); }
+    .hidden { display: none; }
+    .toast {
+      position: fixed;
+      top: 14px;
+      right: 14px;
+      background: var(--surface-2);
+      border: 1px solid var(--accent);
+      color: var(--text);
+      padding: 10px 14px;
+      border-radius: 10px;
+      font-size: 0.86rem;
+      z-index: 50;
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header>
+      <div>
+        <h1>Nobu Super Wordbook <span class="badge">配布用</span></h1>
+        <div class="sub">保存キー: <code id="keyLabel"></code>（自分用データと分離）</div>
+      </div>
+      <div class="row">
+        <button id="undoBtn" type="button">元に戻す</button>
+        <button id="resetBtn" class="danger" type="button">初期状態に戻す</button>
+      </div>
+    </header>
+
+    <!-- 1. 学習 -->
+    <section id="tab-study" class="card">
+      <div class="row" style="justify-content: space-between;">
+        <span class="sub" id="studyCounter">0 / 0</span>
+        <select id="studyMode">
+          <option value="all">通常モード</option>
+          <option value="weak">苦手優先（SM-2）</option>
+          <option value="review">要復習のみ</option>
+        </select>
+      </div>
+      <div class="word-en" id="cardEn">-</div>
+      <div class="word-ja hidden" id="cardJa">-</div>
+      <div class="example" id="cardEx">-</div>
+      <div class="row" style="margin-top: 16px;">
+        <button id="revealBtn" class="primary" type="button">意味を表示</button>
+        <button id="againBtn" type="button">もう一度</button>
+        <button id="goodBtn" type="button">覚えた</button>
+      </div>
+    </section>
+
+    <!-- 2. 単語一覧 -->
+    <section id="tab-list" class="card hidden">
+      <div class="row" style="justify-content: space-between;">
+        <input id="searchInput" type="search" placeholder="英単語・意味で検索" style="flex: 1; min-width: 180px;" />
+        <button id="drillWeakBtn" type="button">苦手AI出題へ</button>
+      </div>
+      <table>
+        <thead>
+          <tr><th>英語</th><th>日本語</th><th>状態</th><th>操作</th></tr>
+        </thead>
+        <tbody id="wordTableBody"></tbody>
+      </table>
+    </section>
+
+    <!-- 3. AI出題 -->
+    <section id="tab-quiz" class="card hidden">
+      <div class="sub">入力された単語から4択テストを生成します</div>
+      <div class="card" style="background: var(--surface-2);">
+        <div class="word-en" id="quizPrompt">-</div>
+        <div class="row" id="quizChoices" style="margin-top: 12px;"></div>
+        <div class="sub" id="quizResult" style="margin-top: 10px;"></div>
+      </div>
+      <button id="nextQuizBtn" class="primary" type="button" style="margin-top: 12px;">次の問題</button>
+    </section>
+
+    <!-- 4. 一括入力 -->
+    <section id="tab-bulk" class="card hidden">
+      <div class="sub">1行に1件（例: <code>1月</code>, <code>February - 2</code>, <code>resilient / 回復力がある</code>）</div>
+      <textarea id="bulkInput" placeholder="1月&#10;February - 2&#10;September - 9&#10;October - 10&#10;November - 11&#10;perseverance / 忍耐力"></textarea>
+      <div class="row" style="margin-top: 10px;">
+        <button id="parseBulkBtn" type="button">言語分別＆意味監査プレビュー</button>
+        <button id="importBulkBtn" class="primary" type="button">単語帳に追加</button>
+      </div>
+      <table>
+        <thead>
+          <tr><th>判定</th><th>英語</th><th>意味（監査後）</th><th>例文</th></tr>
+        </thead>
+        <tbody id="bulkPreviewBody"></tbody>
+      </table>
+    </section>
+
+    <!-- 5. 長文 -->
+    <section id="tab-reading" class="card hidden">
+      <div class="sub">チャンク分割リーディング（タップで訳を表示）</div>
+      <div id="chunkList" style="margin-top: 12px; display: grid; gap: 10px;"></div>
+    </section>
+
+    <!-- 6. サマリー -->
+    <section id="tab-summary" class="card hidden">
+      <div class="row" style="gap: 18px;">
+        <div><div class="sub">登録語数</div><div class="word-en" id="sumCount">0</div></div>
+        <div><div class="sub">定着済み</div><div class="word-en" id="sumMastered">0</div></div>
+        <div><div class="sub">要復習</div><div class="word-en" id="sumDue">0</div></div>
+      </div>
+      <svg id="summaryChart" viewBox="0 0 600 180" style="width: 100%; margin-top: 12px; background: var(--surface-2); border-radius: 10px;"></svg>
+    </section>
+  </div>
+
+  <nav class="tabs" aria-label="ナビゲーション">
+    <button data-tab="study" class="active" type="button">学習</button>
+    <button data-tab="list" type="button">単語一覧</button>
+    <button data-tab="quiz" type="button">AI出題</button>
+    <button data-tab="bulk" type="button">一括入力</button>
+    <button data-tab="reading" type="button">長文</button>
+    <button data-tab="summary" type="button">サマリー</button>
+  </nav>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <script>
+    // 自分用データと混ざらないように配布用ストレージキーを分離
+    const STORAGE_KEY = 'nobu_wordbook_share_v1';
+    const UNDO_LIMIT = 30;
+
+    // ?clean=1 で開かれたときは配布用キーのみ初期化
+    const params = new URLSearchParams(location.search);
+    if (params.get('clean') === '1') {
+      localStorage.removeItem(STORAGE_KEY);
+      history.replaceState(null, '', location.pathname);
+    }
+
+    document.getElementById('keyLabel').textContent = STORAGE_KEY;
+
+    const MONTHS = {
+      '1': ['January', '1月'], '01': ['January', '1月'], 'january': ['January', '1月'], 'jan': ['January', '1月'], '1月': ['January', '1月'],
+      '2': ['February', '2月'], '02': ['February', '2月'], 'february': ['February', '2月'], 'feb': ['February', '2月'], '2月': ['February', '2月'],
+      '3': ['March', '3月'], '03': ['March', '3月'], 'march': ['March', '3月'], 'mar': ['March', '3月'], '3月': ['March', '3月'],
+      '4': ['April', '4月'], '04': ['April', '4月'], 'april': ['April', '4月'], 'apr': ['April', '4月'], '4月': ['April', '4月'],
+      '5': ['May', '5月'], '05': ['May', '5月'], 'may': ['May', '5月'], '5月': ['May', '5月'],
+      '6': ['June', '6月'], '06': ['June', '6月'], 'june': ['June', '6月'], 'jun': ['June', '6月'], '6月': ['June', '6月'],
+      '7': ['July', '7月'], '07': ['July', '7月'], 'july': ['July', '7月'], 'jul': ['July', '7月'], '7月': ['July', '7月'],
+      '8': ['August', '8月'], '08': ['August', '8月'], 'august': ['August', '8月'], 'aug': ['August', '8月'], '8月': ['August', '8月'],
+      '9': ['September', '9月'], '09': ['September', '9月'], 'september': ['September', '9月'], 'sep': ['September', '9月'], 'sept': ['September', '9月'], '9月': ['September', '9月'],
+      '10': ['October', '10月'], 'october': ['October', '10月'], 'oct': ['October', '10月'], '10月': ['October', '10月'],
+      '11': ['November', '11月'], 'november': ['November', '11月'], 'nov': ['November', '11月'], '11月': ['November', '11月'],
+      '12': ['December', '12月'], 'december': ['December', '12月'], 'dec': ['December', '12月'], '12月': ['December', '12月']
+    };
+
+    const SEED_WORDS = [
+      { id: 'w1', en: 'perseverance', ja: '忍耐力、やり抜く力', ex: 'Her perseverance paid off on the exam.', reps: 0, lapses: 0, due: Date.now() },
+      { id: 'w2', en: 'contribute', ja: '貢献する、寄与する', ex: 'Everyone contributed ideas to the project.', reps: 1, lapses: 0, due: Date.now() + 86400000 },
+      { id: 'w3', en: 'January', ja: '1月', ex: 'School starts in January.', reps: 0, lapses: 0, due: Date.now() }
+    ];
+
+    const CHUNKS = [
+      { en: 'Despite heavy snow,', ja: '大雪にもかかわらず、' },
+      { en: 'the crew kept moving forward', ja: '乗組員たちは前へ進み続け、' },
+      { en: 'toward the distant shelter.', ja: '遠くの避難所を目指した。' }
+    ];
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return { words: structuredClone(SEED_WORDS), undo: [] };
+        const parsed = JSON.parse(raw);
+        return {
+          words: Array.isArray(parsed.words) ? parsed.words : structuredClone(SEED_WORDS),
+          undo: Array.isArray(parsed.undo) ? parsed.undo : []
+        };
+      } catch {
+        return { words: structuredClone(SEED_WORDS), undo: [] };
+      }
+    }
+
+    let state = loadState();
+    let studyIndex = 0;
+    let revealJa = false;
+    let currentQuiz = null;
+    let previewRows = [];
+
+    function saveState(pushUndo = false) {
+      if (pushUndo) {
+        state.undo.push(JSON.stringify(state.words));
+        if (state.undo.length > UNDO_LIMIT) state.undo.shift();
+      }
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify({
+          words: state.words,
+          undo: state.undo
+        }));
+      } catch (e) {
+        showToast('保存容量の上限に達しました');
+      }
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.remove('hidden');
+      clearTimeout(showToast._t);
+      showToast._t = setTimeout(() => el.classList.add('hidden'), 2000);
+    }
+
+    function normalizeLine(line) {
+      const raw = line.trim();
+      if (!raw) return null;
+
+      const lower = raw.toLowerCase().replace(/\s+/g, ' ');
+      const monthMatch = lower.match(/^(1[0-2]|0?[1-9]|january|jan|february|feb|march|mar|april|apr|may|june|jun|july|jul|august|aug|september|sept|sep|october|oct|november|nov|december|dec)(?:\s*[-–—:/]\s*\d{1,2})?$/)
+        || raw.match(/^(1[0-2]|0?[1-9])月$/);
+      if (monthMatch) {
+        const key = monthMatch[1];
+        const [en, ja] = MONTHS[key];
+        return {
+          en,
+          ja,
+          ex: `The event takes place in ${en}.`,
+          status: raw === `${en} / ${ja}` ? 'ok' : 'fix',
+          label: '月正規化'
+        };
+      }
+
+      const parts = raw.split(/\s*(?:\/|\t|\||,|—|–|\s-\s|：|:)\s*/).filter(Boolean);
+      let en = parts[0] || raw;
+      let ja = parts.slice(1).join(' / ');
+
+      if (/[ぁ-んァ-ヶ一-龠]/.test(en) && !/[A-Za-z]/.test(en)) {
+        ja = en;
+        en = '(要確認)';
+      }
+
+      let status = 'ok';
+      let label = '分別済';
+      if (!ja || ja === '月') {
+        const m = MONTHS[en.toLowerCase()];
+        if (m) {
+          en = m[0];
+          ja = m[1];
+          status = 'fix';
+          label = '意味修正';
+        } else {
+          ja = `${en} の意味（要確認）`;
+          status = 'fix';
+          label = '補完済';
+        }
+      }
+
+      return {
+        en,
+        ja,
+        ex: `Practice using "${en}" in context.`,
+        status,
+        label
+      };
+    }
+
+    function renderAll() {
+      renderStudy();
+      renderList();
+      renderReading();
+      renderSummary();
+    }
+
+    function getStudyQueue() {
+      const mode = document.getElementById('studyMode').value;
+      const now = Date.now();
+      if (mode === 'due' || mode === 'review') {
+        return state.words.filter(w => (w.due || 0) <= now || (w.lapses || 0) > 0);
+      }
+      if (mode === 'weak') {
+        return [...state.words].sort((a, b) => (b.lapses || 0) - (a.lapses || 0) || (a.reps || 0) - (b.reps || 0));
+      }
+      return state.words;
+    }
+
+    function renderStudy() {
+      const queue = getStudyQueue();
+      const counter = document.getElementById('studyCounter');
+      const enEl = document.getElementById('cardEn');
+      const jaEl = document.getElementById('cardJa');
+      const exEl = document.getElementById('cardEx');
+
+      if (!queue.length) {
+        counter.textContent = '0 / 0';
+        enEl.textContent = '対象カードがありません';
+        jaEl.textContent = '';
+        exEl.textContent = '一括入力から単語を追加してください。';
+        return;
+      }
+      studyIndex = ((studyIndex % queue.length) + queue.length) % queue.length;
+      const w = queue[studyIndex];
+      counter.textContent = `${studyIndex + 1} / ${queue.length}`;
+      enEl.textContent = w.en;
+      jaEl.textContent = w.ja;
+      jaEl.classList.toggle('hidden', !revealJa);
+      exEl.textContent = w.ex || '';
+    }
+
+    function reviewCurrent(good) {
+      const queue = getStudyQueue();
+      if (!queue.length) return;
+      const target = queue[studyIndex];
+      const w = state.words.find(x => x.id === target.id);
+      if (!w) return;
+      saveState(true);
+      if (good) {
+        w.reps = (w.reps || 0) + 1;
+        w.due = Date.now() + Math.min(30, Math.pow(2, w.reps)) * 86400000;
+      } else {
+        w.lapses = (w.lapses || 0) + 1;
+        w.reps = 0;
+        w.due = Date.now() + 3600000;
+      }
+      revealJa = false;
+      studyIndex++;
+      saveState(false);
+      renderAll();
+    }
+
+    function renderList() {
+      const q = (document.getElementById('searchInput').value || '').trim().toLowerCase();
+      const tbody = document.getElementById('wordTableBody');
+      const rows = state.words.filter(w =>
+        !q || w.en.toLowerCase().includes(q) || w.ja.toLowerCase().includes(q)
+      );
+      tbody.innerHTML = rows.map(w => `
+        <tr>
+          <td><strong>${escapeHtml(w.en)}</strong></td>
+          <td>${escapeHtml(w.ja)}</td>
+          <td><span class="badge ${w.reps >= 2 ? 'ok' : ''}">${w.reps >= 2 ? '定着' : '復習'}</span></td>
+          <td><button type="button" data-del="${w.id}">削除</button></td>
+        </tr>
+      `).join('');
+      tbody.querySelectorAll('[data-del]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          saveState(true);
+          state.words = state.words.filter(w => w.id !== btn.dataset.del);
+          saveState(false);
+          renderAll();
+          showToast('削除しました');
+        });
+      });
+    }
+
+    function renderQuiz() {
+      const prompt = document.getElementById('quizPrompt');
+      const choicesEl = document.getElementById('quizChoices');
+      const resEl = document.getElementById('quizResult');
+      resEl.textContent = '';
+      if (state.words.length < 2) {
+        prompt.textContent = '単語が2件以上必要です';
+        choicesEl.innerHTML = '';
+        return;
+      }
+      const answer = state.words[Math.floor(Math.random() * state.words.length)];
+      const pool = state.words.filter(w => w.id !== answer.id).sort(() => Math.random() - 0.5).slice(0, 3);
+      const options = [answer, ...pool].sort(() => Math.random() - 0.5);
+      currentQuiz = answer;
+      prompt.textContent = answer.en;
+      choicesEl.innerHTML = options.map(opt =>
+        `<button type="button" data-ans="${opt.id}">${escapeHtml(opt.ja)}</button>`
+      ).join('');
+      choicesEl.querySelectorAll('[data-ans]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const ok = btn.dataset.ans === currentQuiz.id;
+          resEl.textContent = ok ? '正解！' : `不正解：${currentQuiz.ja}`;
+        });
+      });
+    }
+
+    function renderReading() {
+      const el = document.getElementById('chunkList');
+      el.innerHTML = CHUNKS.map(c => `
+        <div class="card" style="margin:0; cursor:pointer;" data-chunk>
+          <div style="font-weight:700;">${escapeHtml(c.en)}</div>
+          <div class="sub hidden" style="margin-top:6px; color:var(--accent-2);">${escapeHtml(c.ja)}</div>
+        </div>
+      `).join('');
+      el.querySelectorAll('[data-chunk]').forEach(card => {
+        card.addEventListener('click', () => {
+          card.children[1].classList.toggle('hidden');
+        });
+      });
+    }
+
+    function renderSummary() {
+      const now = Date.now();
+      const mastered = state.words.filter(w => (w.reps || 0) >= 2).length;
+      const due = state.words.filter(w => (w.due || 0) <= now).length;
+      document.getElementById('sumCount').textContent = state.words.length;
+      document.getElementById('sumMastered').textContent = mastered;
+      document.getElementById('sumDue').textContent = due;
+
+      const svg = document.getElementById('summaryChart');
+      const points = [0, 1, 2, 3, 4, 5, 6].map(i => Math.max(1, Math.min(state.words.length, mastered + (i % 2))));
+      const poly = points.map((v, i) => `${60 + i * 80},${150 - Math.min(120, v * 25)}`).join(' ');
+      svg.innerHTML = `
+        <line x1="50" y1="150" x2="560" y2="150" stroke="#334155" />
+        <polyline fill="none" stroke="#38bdf8" stroke-width="3" points="${poly}" />
+      `;
+    }
+
+    function escapeHtml(s) {
+      return String(s).replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
+    }
+
+    document.querySelectorAll('.tabs button').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.tabs button').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        const tab = btn.dataset.tab;
+        ['study','list','quiz','bulk','reading','summary'].forEach(id => {
+          document.getElementById('tab-' + id).classList.toggle('hidden', id !== tab);
+        });
+        if (tab === 'quiz') renderQuiz();
+      });
+    });
+
+    document.getElementById('revealBtn').addEventListener('click', () => { revealJa = true; renderStudy(); });
+    document.getElementById('againBtn').addEventListener('click', () => reviewCurrent(false));
+    document.getElementById('goodBtn').addEventListener('click', () => reviewCurrent(true));
+    document.getElementById('studyMode').addEventListener('change', () => { studyIndex = 0; renderStudy(); });
+    document.getElementById('searchInput').addEventListener('input', renderList);
+    document.getElementById('drillWeakBtn').addEventListener('click', () => {
+      document.getElementById('studyMode').value = 'weak';
+      document.querySelector('.tabs button[data-tab="study"]').click();
+      renderStudy();
+    });
+    document.getElementById('nextQuizBtn').addEventListener('click', renderQuiz);
+
+    document.getElementById('parseBulkBtn').addEventListener('click', () => {
+      const lines = document.getElementById('bulkInput').value.split('\n');
+      previewRows = lines.map(normalizeLine).filter(Boolean);
+      document.getElementById('bulkPreviewBody').innerHTML = previewRows.map(r => `
+        <tr>
+          <td><span class="badge ${r.status}">${escapeHtml(r.label)}</span></td>
+          <td>${escapeHtml(r.en)}</td>
+          <td>${escapeHtml(r.ja)}</td>
+          <td class="sub">${escapeHtml(r.ex)}</td>
+        </tr>
+      `).join('');
+    });
+
+    document.getElementById('importBulkBtn').addEventListener('click', () => {
+      if (!previewRows.length) {
+        document.getElementById('parseBulkBtn').click();
+      }
+      if (!previewRows.length) return;
+      saveState(true);
+      previewRows.forEach((r, idx) => {
+        state.words.unshift({
+          id: 'w_' + Date.now() + '_' + idx,
+          en: r.en,
+          ja: r.ja,
+          ex: r.ex,
+          reps: 0,
+          lapses: 0,
+          due: Date.now()
+        });
+      });
+      previewRows = [];
+      document.getElementById('bulkPreviewBody').innerHTML = '';
+      saveState(false);
+      renderAll();
+      showToast('単語帳に追加しました');
+    });
+
+    document.getElementById('undoBtn').addEventListener('click', () => {
+      const prev = state.undo.pop();
+      if (!prev) return showToast('戻せる履歴がありません');
+      try {
+        state.words = JSON.parse(prev);
+        saveState(false);
+        renderAll();
+        showToast('元に戻しました');
+      } catch {
+        showToast('復元に失敗しました');
+      }
+    });
+
+    document.getElementById('resetBtn').addEventListener('click', () => {
+      localStorage.removeItem(STORAGE_KEY);
+      state = { words: structuredClone(SEED_WORDS), undo: [] };
+      saveState(false);
+      renderAll();
+      showToast('配布用の初期状態に戻しました');
+    });
+
+    renderAll();
+  </script>
+</body>
+</html>
